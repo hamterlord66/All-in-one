@@ -229,7 +229,7 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String name = command.getName().toLowerCase(Locale.ROOT);
-        if (locked && permissions.tier(sender) != Tier.OWNER) {
+        if (locked && !permissions.hasBypass(sender) && permissions.tier(sender) != Tier.OWNER) {
             tell(sender, "locked");
             return true;
         }
@@ -1106,6 +1106,11 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
         String root = commandText.replaceFirst("^/", "").split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         authorizationRequired |= getConfig().getStringList("authorization-commands").stream()
                 .anyMatch(configured -> configured.equalsIgnoreCase(root));
+        if (authorizationRequired && sender instanceof Player requester
+                && requesterAuths.containsKey(requester.getUniqueId())) {
+            tell(sender, "auth-pending");
+            return;
+        }
         if (sender instanceof Player player && getConfig().getBoolean("confirmation-required", true)) {
             long now = System.currentTimeMillis();
             long interval = TimeUnit.SECONDS.toMillis(Math.max(0, getConfig().getLong("confirm-rate-limit-seconds", 3)));
@@ -1131,7 +1136,8 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
     }
 
     private void continueAction(CommandSender sender, String commandText, boolean authorizationRequired, Runnable action) {
-        if (!authorizationRequired || !(sender instanceof Player) || permissions.tier(sender) == Tier.OWNER) {
+        if (!authorizationRequired || !(sender instanceof Player)
+                || permissions.tier(sender) == Tier.OWNER || permissions.hasBypass(sender)) {
             action.run();
             return;
         }
@@ -1197,6 +1203,7 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
             tell(requester, "auth-success", Map.of("authorizer", name));
         }
         auditName(name, request.requesterName, "auth", request.command);
+        auditAuthorization(name, request.requesterName, request.command);
         if (requester == null || !requester.isOnline()) {
             return true;
         }
@@ -1291,6 +1298,18 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
             java.nio.file.Files.writeString(file.toPath(),
                     "[" + AUDIT_TIME.format(Instant.now()) + "] " + actor + " -> " + target + " : "
                             + action + " : " + safeReason + System.lineSeparator(),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException exception) {
+            getLogger().severe("Could not append audit.log: " + exception.getMessage());
+        }
+    }
+
+    private void auditAuthorization(String authorizer, String requester, String command) {
+        File file = new File(dataDirectory, "audit.log");
+        try {
+            java.nio.file.Files.writeString(file.toPath(),
+                    "[AUTH] " + authorizer + " authorized " + requester + " to " + command
+                            + System.lineSeparator(),
                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
         } catch (IOException exception) {
             getLogger().severe("Could not append audit.log: " + exception.getMessage());
