@@ -16,6 +16,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -64,6 +65,8 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
     private YamlConfiguration warnings;
     private YamlConfiguration demotions;
     private YamlConfiguration spawn;
+    private YamlConfiguration messages;
+    private YamlConfiguration rules;
     private boolean locked;
     private BukkitTask expiryTask;
 
@@ -73,9 +76,13 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
         saveResourceIfMissing("messages.yml");
         saveResourceIfMissing("rules.yml");
         saveResourceIfMissing("spawn.yml");
-        reloadConfig();
-        reloadMessages();
-        reloadRules();
+        try {
+            reloadPluginFiles();
+        } catch (IOException | InvalidConfigurationException exception) {
+            getLogger().log(java.util.logging.Level.SEVERE, "Could not load plugin configuration.", exception);
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
         loadStores();
 
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") != null) {
@@ -119,17 +126,25 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
         }
     }
 
-    private void reloadMessages() {
-        File file = new File(dataDirectory, "messages.yml");
-        if (!file.exists()) {
-            saveResourceIfMissing("messages.yml");
-        }
+    private void reloadPluginFiles() throws IOException, InvalidConfigurationException {
+        loadStrictYaml("config.yml");
+        YamlConfiguration newMessages = loadStrictYaml("messages.yml");
+        YamlConfiguration newRules = loadStrictYaml("rules.yml");
+        YamlConfiguration newSpawn = loadStrictYaml("spawn.yml");
+        reloadConfig();
+        messages = newMessages;
+        rules = newRules;
+        spawn = newSpawn;
     }
 
-    private void reloadRules() {
-        if (!new File(dataDirectory, "rules.yml").exists()) {
-            saveResourceIfMissing("rules.yml");
+    private YamlConfiguration loadStrictYaml(String name) throws IOException, InvalidConfigurationException {
+        File file = new File(dataDirectory, name);
+        if (!file.isFile()) {
+            throw new IOException("Missing configuration file " + name);
         }
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.load(file);
+        return yaml;
     }
 
     private void loadStores() {
@@ -137,7 +152,6 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
         bans = loadYaml("bans.yml");
         warnings = loadYaml("warnings.yml");
         demotions = loadYaml("demotion-log.yml");
-        spawn = loadYaml("spawn.yml");
         YamlConfiguration muteStore = loadYaml("mutes.yml");
         long now = System.currentTimeMillis();
         for (String key : muteStore.getKeys(false)) {
@@ -163,11 +177,21 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
     }
 
     private void saveAllStores() {
-        saveYaml(strikes, "strikes.yml");
-        saveYaml(bans, "bans.yml");
-        saveYaml(warnings, "warnings.yml");
-        saveYaml(demotions, "demotion-log.yml");
-        saveYaml(spawn, "spawn.yml");
+        if (strikes != null) {
+            saveYaml(strikes, "strikes.yml");
+        }
+        if (bans != null) {
+            saveYaml(bans, "bans.yml");
+        }
+        if (warnings != null) {
+            saveYaml(warnings, "warnings.yml");
+        }
+        if (demotions != null) {
+            saveYaml(demotions, "demotion-log.yml");
+        }
+        if (spawn != null) {
+            saveYaml(spawn, "spawn.yml");
+        }
         YamlConfiguration muteStore = new YamlConfiguration();
         synchronized (mutes) {
             mutes.forEach((uuid, expires) -> {
@@ -188,8 +212,7 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
     }
 
     private String message(String key, Map<String, String> replacements) {
-        String text = YamlConfiguration.loadConfiguration(new File(dataDirectory, "messages.yml"))
-                .getString(key, "&cMissing message: " + key);
+        String text = messages.getString(key, "&cMissing message: " + key);
         for (Map.Entry<String, String> replacement : replacements.entrySet()) {
             text = text.replace("%" + replacement.getKey() + "%", replacement.getValue());
         }
@@ -350,7 +373,6 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
                 return usage(sender, "/rules [page]");
             }
         }
-        YamlConfiguration rules = YamlConfiguration.loadConfiguration(new File(dataDirectory, "rules.yml"));
         List<String> pages = rules.getStringList("pages." + page);
         int total = rules.getConfigurationSection("pages") == null ? 0
                 : rules.getConfigurationSection("pages").getKeys(false).size();
@@ -971,12 +993,16 @@ public final class StaffCorePlugin extends JavaPlugin implements Listener, Comma
                 if (!requireTier(sender, Tier.OWNER)) {
                     yield true;
                 }
-                reloadConfig();
-                reloadMessages();
-                reloadRules();
-                spawn = loadYaml("spawn.yml");
-                tell(sender, "action-complete");
-                audit(sender, "plugin", "reload", "");
+                try {
+                    reloadPluginFiles();
+                    tell(sender, "action-complete");
+                    audit(sender, "plugin", "reload", "");
+                } catch (IOException | InvalidConfigurationException exception) {
+                    getLogger().log(java.util.logging.Level.SEVERE,
+                            "Reload failed; previous settings remain active.", exception);
+                    sender.sendMessage(message("prefix", Map.of()) + ChatColor.RED
+                            + "Reload failed. Fix the reported YAML error and try again.");
+                }
                 yield true;
             }
             case "config" -> configEdit(sender, args);
