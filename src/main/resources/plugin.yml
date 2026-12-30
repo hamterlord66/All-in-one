@@ -1,0 +1,47 @@
+name: StaffCoreAll
+version: '1.0.0'
+main: me.you.staffcore.StaffCorePlugin
+api-version: '1.21'
+softdepend: [LuckPerms]
+description: Member utilities and safety-focused staff moderation tools.
+commands:
+  spawn: {}
+  setspawn: {}
+  rules: {}
+  help: {}
+  msg: {}
+  report: {}
+  list: {}
+  kick: {}
+  mute: {}
+  unmute: {}
+  warn: {}
+  warnings: {}
+  clearchat: {}
+  vanish:
+    aliases: [v]
+  unvanish: {}
+  freeze: {}
+  unfreeze: {}
+  tp: {}
+  tphere: {}
+  seen: {}
+  ban: {}
+  tempban: {}
+  unban: {}
+  banlist: {}
+  strike: {}
+  strikes: {}
+  removestrike: {}
+  staffchat: {}
+  broadcast: {}
+  staffcore: {}
+  confirm: {}
+  authorize: {}
+permissions:
+  staffcore.member.use:
+    default: true
+  staffcore.bypass:
+    default: false
+  staffcore.bypass.blocked:
+    default: false

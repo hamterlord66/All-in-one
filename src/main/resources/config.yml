@@ -1,0 +1,23 @@
+allow-no-luckperms: false
+case-insensitive-groups: false
+blocked-commands:
+  - stop
+  - restart
+  - reload
+  - op
+  - deop
+  - banip
+  - pardon
+  - whitelist
+  - plugins
+  - pl
+  - version
+confirm-timeout-seconds: 60
+authorization-timeout-seconds: 120
+confirm-rate-limit-seconds: 3
+confirmation-required: true
+authorization-commands:
+  - ban
+  - tempban
+strikes-until-demotion: 3
+reset-strikes-on-demotion: true
